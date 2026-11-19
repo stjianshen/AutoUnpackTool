@@ -1,13 +1,21 @@
-﻿using System.ComponentModel;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using AutoUnpackTool.Core.Models;
 using AutoUnpackTool.Services;
 using AutoUnpackTool.ViewModels;
 
 namespace AutoUnpackTool
 {
     /// <summary>
-    /// 主窗口：只保留视图层职责（XAML 加载、拖放/选中事件转投、日志自动滚动）。
+    /// 主窗口：只保留视图层职责（XAML 加载、拖放/选中事件转投、日志自动滚动、日志复制）。
     /// 全部业务逻辑位于 MainViewModel，窗口不再持有任何服务或流程状态。
     /// </summary>
     public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
@@ -65,5 +73,107 @@ namespace AutoUnpackTool
 
             _vm.CommitMaxExtractDepthText(CmbMaxExtractDepth.Text);
         }
+
+        #region 日志复制
+
+        // 日志区是 ListBox + TextBlock：行内文本不可选中，系统的 Ctrl+C 拿不到任何东西。
+        // 这里补三条通路——标题栏「复制日志」按钮、列表右键菜单、Ctrl+C/Ctrl+A 快捷键。
+
+        /// <summary>复制当前视图的全部日志（标题栏按钮 / 右键菜单）。</summary>
+        private void CopyAllLogs_Click(object sender, RoutedEventArgs e) => CopyLogEntries(_vm.Logs);
+
+        /// <summary>复制选中的日志行（右键菜单）。</summary>
+        private void CopySelectedLogs_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = LogList.SelectedItems.OfType<LogEntry>().ToList();
+            if (selected.Count > 0)
+                CopyLogEntries(selected);
+        }
+
+        /// <summary>全选当前视图的日志行。</summary>
+        private void SelectAllLogs_Click(object sender, RoutedEventArgs e)
+        {
+            LogList.SelectAll();
+            LogList.Focus();
+        }
+
+        private void LogList_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (Keyboard.Modifiers != ModifierKeys.Control)
+                return;
+
+            if (e.Key == Key.C)
+            {
+                // 没有选中行时直接整段复制：光标停在日志区按 Ctrl+C 是最常见的操作
+                var selected = LogList.SelectedItems.OfType<LogEntry>().ToList();
+                CopyLogEntries(selected.Count > 0 ? selected : _vm.Logs);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.A)
+            {
+                LogList.SelectAll();
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>右键按下时就选中该行（WPF 默认右键不改选中，菜单会对着别的行操作）。</summary>
+        private void LogList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (ItemsControl.ContainerFromElement(LogList, (DependencyObject)e.OriginalSource) is not ListBoxItem row)
+                return;
+
+            if (row.IsSelected)
+                return;
+
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+                LogList.SelectedItems.Clear();
+
+            row.IsSelected = true;
+        }
+
+        /// <summary>把日志条目拼成与界面一致的文本后写入剪贴板。</summary>
+        private void CopyLogEntries(IEnumerable<LogEntry> entries)
+        {
+            var builder = new StringBuilder();
+            foreach (var entry in entries)
+                builder.Append('[').Append(entry.Timestamp.ToString("HH:mm:ss")).Append("]--> ").AppendLine(entry.Message);
+
+            if (builder.Length == 0)
+                return;
+
+            if (!TrySetClipboardText(builder.ToString()))
+            {
+                MessageBox.Show(
+                    "复制日志到剪贴板失败：剪贴板被其他程序占用，请稍后再试。",
+                    "复制日志",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>剪贴板偶发被其他进程占用（CLIPBRD_E_CANT_OPEN），短退避重试几次。</summary>
+        private static bool TrySetClipboardText(string text)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    return true;
+                }
+                catch (COMException)
+                {
+                    Thread.Sleep(50);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        #endregion
     }
 }

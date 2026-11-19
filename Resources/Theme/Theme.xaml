@@ -43,12 +43,19 @@
                             CornerRadius="6"
                             Padding="{TemplateBinding Padding}">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top"
-                                       Text="{TemplateBinding Header}"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,6"
-                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <!--
+                                标题用 ContentPresenter 而不是 TextBlock Text="{TemplateBinding Header}"：
+                                TextBlock.Text 只吃字符串，一旦调用方给 Header 写富内容
+                                （例如「信息输出」标题旁那个复制日志按钮），换过去就整行空白。
+                                ContentPresenter 对字符串头保持纯文本（字体/字重由 TextElement 附加属性给出，
+                                与原 TextBlock 视觉一致），对富内容则照常渲染。
+                            -->
+                            <ContentPresenter DockPanel.Dock="Top"
+                                              Content="{TemplateBinding Header}"
+                                              TextElement.FontSize="13"
+                                              TextElement.FontWeight="SemiBold"
+                                              TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                              Margin="0,0,0,6"/>
                             <ContentPresenter/>
                         </DockPanel>
                     </Border>

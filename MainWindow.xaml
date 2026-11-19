@@ -145,8 +145,18 @@
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"/>
 
             <!-- 右侧：信息输出（标题跟随树选择切换日志视图） -->
-            <GroupBox Grid.Column="2" Header="{Binding LogScopeText}" Margin="0,0,0,0"
+            <GroupBox Grid.Column="2" Margin="0,0,0,0"
                       ToolTip="点左侧文件节点：只看该任务及其解压产物的完整流程；点「待解压任务」根节点：看全部日志（含系统日志）">
+                <GroupBox.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding LogScopeText}" VerticalAlignment="Center"/>
+                        <!-- 日志复制：ListBox 里的 TextBlock 不可选中，直接 Ctrl+C 拿不到文本，
+                             所以单独给按钮 + 右键菜单 + 快捷键三条通路 -->
+                        <ui:Button x:Name="BtnCopyLogs" Content="复制日志" Height="22" Padding="8,0" Margin="10,0,0,0"
+                                   FontSize="11" Click="CopyAllLogs_Click"
+                                   ToolTip="复制当前视图的全部日志到剪贴板（Ctrl+A 全选、Ctrl+C 复制选中行）"/>
+                    </StackPanel>
+                </GroupBox.Header>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -168,11 +178,22 @@
                     <!-- 日志列表（虚拟化，按节点过滤） -->
                     <ListBox Grid.Row="1" x:Name="LogList" ItemsSource="{Binding Logs}"
                              services:LogListAutoScroll.Enabled="True"
+                             SelectionMode="Extended"
                              Background="Transparent" BorderBrush="Transparent" FontFamily="Consolas" FontSize="12"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              VirtualizingStackPanel.IsVirtualizing="True"
-                             VirtualizingStackPanel.VirtualizationMode="Recycling">
+                             VirtualizingStackPanel.VirtualizationMode="Recycling"
+                             PreviewKeyDown="LogList_PreviewKeyDown"
+                             PreviewMouseRightButtonDown="LogList_PreviewMouseRightButtonDown">
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="复制选中行 (Ctrl+C)" Click="CopySelectedLogs_Click"/>
+                                <MenuItem Header="复制当前视图全部日志" Click="CopyAllLogs_Click"/>
+                                <Separator/>
+                                <MenuItem Header="全选 (Ctrl+A)" Click="SelectAllLogs_Click"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Padding" Value="0"/>

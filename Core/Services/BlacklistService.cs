@@ -160,18 +160,18 @@ namespace AutoUnpackTool.Core.Services
         /// <param name="filePath">文件路径</param>
         /// <param name="matchedPattern">匹配到的模式</param>
         /// <param name="maxRetries">最大尝试次数（含首次）</param>
-        /// <returns>是否删除成功</returns>
+        /// <returns>是否删除成功（文件本来就不存在也算成功）</returns>
         public bool TryDeleteWithRetry(string filePath, string matchedPattern, int maxRetries = 3)
         {
             string fileName = Path.GetFileName(filePath);
             _logger.Log($"[黑名单] 检测到黑名单文件: {fileName} (匹配模式: {matchedPattern})", ConsoleColor.Yellow);
 
-            // 统一走 FileOperationService 的同步带重试删除（占用时 200ms 退避）
-            bool ok = _fileOps.TryDelete(filePath, maxRetries, 200);
+            // 统一走 FileOperationService 的同步带重试删除（先摘只读位，占用时 200ms 退避）
+            bool ok = _fileOps.TryDelete(filePath, out string failureReason, maxRetries, 200);
             if (ok)
                 _logger.Log($"[黑名单] 已永久删除: {fileName}", ConsoleColor.Green);
             else
-                _logger.Log($"[黑名单] 删除失败（不存在/权限不足/被占用）: {fileName}", ConsoleColor.Red);
+                _logger.Log($"[黑名单] 删除失败: {fileName} - {failureReason}", ConsoleColor.Red);
             return ok;
         }
 
@@ -180,9 +180,10 @@ namespace AutoUnpackTool.Core.Services
         /// </summary>
         /// <param name="filePath">文件路径</param>
         /// <param name="matchedPattern">匹配到的模式</param>
-        public void DeleteBlacklistedFile(string filePath, string matchedPattern)
+        /// <returns>是否删除成功（文件本来就不存在也算成功）</returns>
+        public bool DeleteBlacklistedFile(string filePath, string matchedPattern)
         {
-            TryDeleteWithRetry(filePath, matchedPattern);
+            return TryDeleteWithRetry(filePath, matchedPattern);
         }
 
         /// <summary>
@@ -206,13 +207,20 @@ namespace AutoUnpackTool.Core.Services
             {
                 _logger.Log($"[批量智能路径] 扁平化前黑名单清理: {rootDir}", ConsoleColor.Gray);
 
+                int deletedFiles = 0, deletedDirs = 0, failedDirs = 0, failedFiles = 0;
+
                 // 先删除黑名单文件
                 foreach (string file in _fileOps.EnumerateFilesSafe(rootDir, "*.*", allDirectories: true))
                 {
                     if (!File.Exists(file))
                         continue;
                     if (IsBlacklistedFile(file, out string matchedPattern))
-                        DeleteBlacklistedFile(file, matchedPattern);
+                    {
+                        if (DeleteBlacklistedFile(file, matchedPattern))
+                            deletedFiles++;
+                        else
+                            failedFiles++;
+                    }
                 }
 
                 // 再删除黑名单文件夹（从最深层次开始删除，避免父目录还有内容时无法删除）
@@ -225,16 +233,27 @@ namespace AutoUnpackTool.Core.Services
                         continue;
                     if (IsBlacklistedFile(dir, out string matchedPattern))
                     {
-                        try
+                        // 黑名单文件夹同样带只读子文件（命中规则的多为下载/解压产物），
+                        // 必须在服务里先摘只读位再递归删，否则永远是「访问被拒绝」
+                        if (_fileOps.TryDeleteDirectory(dir, out string failureReason))
                         {
-                            Directory.Delete(dir, true); // 递归删除目录及其所有内容
+                            deletedDirs++;
                             _logger.Log($"[批量智能路径] [黑名单] 已删除文件夹: {Path.GetFileName(dir)} (匹配模式: {matchedPattern})", ConsoleColor.Yellow);
                         }
-                        catch (Exception ex)
+                        else
                         {
-                            _logger.Log($"[批量智能路径] [黑名单] 删除文件夹失败: {Path.GetFileName(dir)} - {ex.Message}", ConsoleColor.Red);
+                            failedDirs++;
+                            _logger.Log($"[批量智能路径] [黑名单] 删除文件夹失败: {Path.GetFileName(dir)} - {failureReason}", ConsoleColor.Red);
                         }
                     }
+                }
+
+                if (deletedFiles + deletedDirs + failedFiles + failedDirs > 0)
+                {
+                    _logger.Log(
+                        $"[批量智能路径] [黑名单] 清理完成: 删除文件 {deletedFiles} 个、文件夹 {deletedDirs} 个" +
+                        (failedFiles + failedDirs > 0 ? $"，失败 {failedFiles + failedDirs} 个（原因见上方日志）" : string.Empty),
+                        failedFiles + failedDirs > 0 ? ConsoleColor.Yellow : ConsoleColor.Gray);
                 }
             }
             catch (Exception ex)
