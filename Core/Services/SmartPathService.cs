@@ -942,6 +942,12 @@ namespace AutoUnpackTool.Core.Services
                 if (string.IsNullOrEmpty(parentDirPath))
                     return null;
 
+                // 父目录本身可能是登记在册的解压节点（顶级输出目录就是唯一这种情况）。
+                // 这种扁平化会把父目录整个删掉、内容留在父目录的上级，所以父目录的标记
+                // 必须转交给最终路径：阶段4 正是靠这个标记识别“阶段3 已经处理过的产物”，
+                // 标记丢了它就会把刚提升出来的目录再合并进归档父目录（图片散落到父目录）。
+                bool parentWasExtractedNode = _extractedDirectoryNodes.ContainsKey(parentDir);
+
                 // 步骤1: 移动子目录到临时位置（避免冲突）
                 string tempName = $"{Guid.NewGuid().ToString().Substring(0, 8)}_{finalName}";
                 string tempPath = Path.Combine(parentDirPath, tempName);
@@ -1094,6 +1100,14 @@ namespace AutoUnpackTool.Core.Services
                             {
                                 _logger.Log($"[批量智能路径] [DEBUG] 解压节点标记已存在，跳过重复添加: {finalPath}", ConsoleColor.Gray);
                             }
+                        }
+                        
+                        // 父目录本身是解压节点（根输出目录被整体提升/改名）：父目录已删除，
+                        // 标记要落到最终路径，否则阶段4 认不出这是阶段3 的产物。
+                        if (parentWasExtractedNode && !_extractedDirectoryNodes.ContainsKey(finalPath))
+                        {
+                            _extractedDirectoryNodes.TryAdd(finalPath, 0);
+                            _logger.Log($"[批量智能路径] [DEBUG] 转移解压节点标记: {parentDir} -> {finalPath}", ConsoleColor.Gray);
                         }
                         
                         // 【修复】记录扁平化结果映射：parentDir 已被删除，其内容最终位于 finalPath
