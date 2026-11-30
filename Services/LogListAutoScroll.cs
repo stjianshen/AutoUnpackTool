@@ -2,6 +2,7 @@ using System;
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace AutoUnpackTool.Services
@@ -69,13 +70,44 @@ namespace AutoUnpackTool.Services
 
                 try
                 {
-                    listBox.ScrollIntoView(listBox.Items[count - 1]);
+                    // 只滚纵向：ScrollIntoView 会把整项（含超长行的右边缘）都“bring into view”，
+                    // 日志行是宽内容时会把列表横向拖走，开头的时间戳被截掉。
+                    // 日志行改成只读 TextBox 后这个问题更明显，所以这里直接滚列表自己的 ScrollViewer。
+                    if (FindOwnScrollViewer(listBox) is ScrollViewer scrollViewer)
+                    {
+                        scrollViewer.ScrollToVerticalOffset(scrollViewer.ScrollableHeight);
+                    }
+                    else
+                    {
+                        listBox.ScrollIntoView(listBox.Items[count - 1]);
+                    }
                 }
                 catch (InvalidOperationException)
                 {
                     // 布局/容器生成过程中滚动失败：忽略，下一次日志追加会再次触发滚动
                 }
             }), DispatcherPriority.Background);
+        }
+
+        /// <summary>找 ListBox 自己的 ScrollViewer，跳过 ListBoxItem 内部（日志行 TextBox 也带一个）。</summary>
+        private static ScrollViewer? FindOwnScrollViewer(DependencyObject root)
+        {
+            int childCount = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < childCount; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                if (child is ListBoxItem)
+                    continue;
+
+                if (child is ScrollViewer scrollViewer)
+                    return scrollViewer;
+
+                var found = FindOwnScrollViewer(child);
+                if (found is not null)
+                    return found;
+            }
+
+            return null;
         }
     }
 }

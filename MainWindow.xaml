@@ -226,11 +226,11 @@
                 <GroupBox.Header>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding LogScopeText}" VerticalAlignment="Center"/>
-                        <!-- 日志复制：ListBox 里的 TextBlock 不可选中，直接 Ctrl+C 拿不到文本，
-                             所以单独给按钮 + 右键菜单 + 快捷键三条通路 -->
+                        <!-- 日志每一行是只读 TextBox：鼠标可以在行内拖选任意字符，Ctrl+C 只复制选中的文字；
+                             没有选中文字时，Ctrl+C 仍按行复制（兼容原来的操作习惯） -->
                         <ui:Button x:Name="BtnCopyLogs" Content="复制日志" Height="22" Padding="8,0" Margin="10,0,0,0"
                                    FontSize="11" Click="CopyAllLogs_Click"
-                                   ToolTip="复制当前视图的全部日志到剪贴板（Ctrl+A 全选、Ctrl+C 复制选中行）"/>
+                                   ToolTip="复制当前视图的全部日志（列表内：拖动可选中一行里的部分文字，Ctrl+C 复选中的文字；Ctrl+A 选中所有行）"/>
                     </StackPanel>
                 </GroupBox.Header>
                 <Grid>
@@ -278,9 +278,32 @@
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock TextWrapping="NoWrap" Foreground="{Binding Color, Converter={StaticResource ConsoleColorToBrush}}">
-                                    <Run Text="["/><Run Text="{Binding Timestamp, Mode=OneWay, StringFormat={}{0:HH:mm:ss}}"/><Run Text="]--&gt; "/><Run Text="{Binding Message, Mode=OneWay}"/>
-                                </TextBlock>
+                                <!--
+                                    只读 TextBox 代替 TextBlock：ListBox + TextBlock 的行内文本无法选中，
+                                    换成 TextBox 后可以用鼠标拖选一行里的任意几个字，Ctrl+C 复制选中的部分。
+                                    行内右键菜单补上“复制选中文字/整行”，避免只读文本框自带的剪贴板菜单
+                                    把列表级的“复制全部日志”顶掉。
+                                -->
+                                <TextBox Text="{Binding DisplayText, Mode=OneWay}"
+                                         Foreground="{Binding Color, Converter={StaticResource ConsoleColorToBrush}}"
+                                         IsReadOnly="True" IsReadOnlyCaretVisible="True"
+                                         Background="Transparent" BorderThickness="0" Padding="0"
+                                         TextWrapping="NoWrap" AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Disabled"
+                                         HorizontalScrollBarVisibility="Disabled"
+                                         IsTabStop="False"
+                                         GotKeyboardFocus="LogLineTextBox_GotKeyboardFocus"
+                                         PreviewMouseWheel="LogLineTextBox_PreviewMouseWheel">
+                                    <TextBox.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="复制选中文字 (Ctrl+C)" Click="CopySelectedLogText_Click"/>
+                                            <MenuItem Header="复制整行" Click="CopyLogLine_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="复制当前视图全部日志" Click="CopyAllLogs_Click"/>
+                                            <MenuItem Header="全选所有行 (Ctrl+A)" Click="SelectAllLogs_Click"/>
+                                        </ContextMenu>
+                                    </TextBox.ContextMenu>
+                                </TextBox>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>

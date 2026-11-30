@@ -119,6 +119,10 @@ namespace AutoUnpackTool
 
             if (e.Key == Key.C)
             {
+                // 行内已经有选中的文字：让只读 TextBox 走它自己的复制，不要被“按行复制”抢走
+                if (Keyboard.FocusedElement is TextBox { SelectionLength: > 0 })
+                    return;
+
                 // 没有选中行时直接整段复制：光标停在日志区按 Ctrl+C 是最常见的操作
                 var selected = LogList.SelectedItems.OfType<LogEntry>().ToList();
                 CopyLogEntries(selected.Count > 0 ? selected : _vm.Logs);
@@ -129,6 +133,70 @@ namespace AutoUnpackTool
                 LogList.SelectAll();
                 e.Handled = true;
             }
+        }
+
+        /// <summary>
+        /// 行内 TextBox 获得键盘焦点时同步选中所在行：
+        /// TextBox 会吞掉鼠标按下事件，ListBoxItem 收不到点击，不补这一步“按行复制”就失灵了。
+        /// </summary>
+        private void LogLineTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            if (sender is not TextBox textBox)
+                return;
+
+            if (ItemsControl.ContainerFromElement(LogList, textBox) is not ListBoxItem row)
+                return;
+
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+                LogList.SelectedItems.Clear();
+
+            row.IsSelected = true;
+        }
+
+        /// <summary>
+        /// 行内 TextBox 自带 ScrollViewer 会把滚轮消息吃掉，日志列表因此不能滚动；
+        /// 这里把滚轮转给列表自己的 ScrollViewer（不能误拿行内 TextBox 的滚动条）。
+        /// </summary>
+        private void LogLineTextBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (FindOwnScrollViewer(LogList) is not ScrollViewer scrollViewer)
+                return;
+
+            scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset - e.Delta / 120.0 * 48);
+            e.Handled = true;
+        }
+
+        /// <summary>只读文本框行内右键：复制选中的文字（没选中就复制整行）。</summary>
+        private void CopySelectedLogText_Click(object sender, RoutedEventArgs e)
+        {
+            if (!TryGetContextTextBox(sender, out var textBox))
+                return;
+
+            CopyTextToClipboard(textBox.SelectionLength > 0 ? textBox.SelectedText : textBox.Text);
+        }
+
+        /// <summary>只读文本框行内右键：复制这一整行（含时间戳前缀）。</summary>
+        private void CopyLogLine_Click(object sender, RoutedEventArgs e)
+        {
+            if (TryGetContextTextBox(sender, out var textBox))
+                CopyTextToClipboard(textBox.Text);
+        }
+
+        /// <summary>从右键菜单项回查触发它的日志行文本框。</summary>
+        private static bool TryGetContextTextBox(object sender, out TextBox textBox)
+        {
+            textBox = null!;
+            if (sender is not MenuItem item)
+                return false;
+
+            if (ItemsControl.ItemsControlFromItemContainer(item) is not ContextMenu menu)
+                return false;
+
+            if (menu.PlacementTarget is not TextBox target)
+                return false;
+
+            textBox = target;
+            return true;
         }
 
         /// <summary>右键按下时就选中该行（WPF 默认右键不改选中，菜单会对着别的行操作）。</summary>
@@ -151,12 +219,18 @@ namespace AutoUnpackTool
         {
             var builder = new StringBuilder();
             foreach (var entry in entries)
-                builder.Append('[').Append(entry.Timestamp.ToString("HH:mm:ss")).Append("]--> ").AppendLine(entry.Message);
+                builder.AppendLine(entry.DisplayText);
 
-            if (builder.Length == 0)
+            CopyTextToClipboard(builder.ToString());
+        }
+
+        /// <summary>复制任意文本（行内选中文字 / 整行 / 整段日志共用）。</summary>
+        private void CopyTextToClipboard(string text)
+        {
+            if (string.IsNullOrEmpty(text))
                 return;
 
-            if (!TrySetClipboardText(builder.ToString()))
+            if (!TrySetClipboardText(text))
             {
                 MessageBox.Show(
                     "复制日志到剪贴板失败：剪贴板被其他程序占用，请稍后再试。",
@@ -164,6 +238,27 @@ namespace AutoUnpackTool
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+        }
+
+        /// <summary>找控件自己的 ScrollViewer，跳过 ListBoxItem 内部（日志行 TextBox 也带一个）。</summary>
+        private static ScrollViewer? FindOwnScrollViewer(DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                if (child is ListBoxItem)
+                    continue;
+
+                if (child is ScrollViewer scrollViewer)
+                    return scrollViewer;
+
+                var found = FindOwnScrollViewer(child);
+                if (found is not null)
+                    return found;
+            }
+
+            return null;
         }
 
         /// <summary>剪贴板偶发被其他进程占用（CLIPBRD_E_CANT_OPEN），短退避重试几次。</summary>
