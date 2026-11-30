@@ -63,6 +63,14 @@ dotnet build .\AutoUnpackTool.sln -c Debug
 
 - **只读文件删不掉**：解压产物普遍带 `ReadOnly`，`File.Delete` 会抛 `UnauthorizedAccessException`；
   删除统一走 `FileOperationService.TryDelete` / `TryDeleteDirectory`（内部会先摘只读位）。
-- **日志区不可选中**：日志是 `ListBox` + `TextBlock`，复制必须走按钮 / 右键菜单 / `Ctrl+C` 的既有通路。
+- **日志区可选但别抢键盘**：日志是 `ListBox` + 每行只读 `TextBox`（行内可拖选字符）。
+  列表 `PreviewKeyDown` 的 `Ctrl+C` 必须先判断 `Keyboard.FocusedElement is TextBox { SelectionLength: > 0 }` 并放行，
+  否则行内选中的文字会被「按行复制」吞掉；行内 `TextBox` 会吃掉滚轮，已由
+  `LogLineTextBox_PreviewMouseWheel` 转给列表自己的 `ScrollViewer`。
+  行文本统一用 `LogEntry.DisplayText`，界面和剪贴板不要再各拼一套。
+- **分栏 / 列宽都走 GridSplitter**：主分栏是 12px 抓取区（中间列 `Width=Auto`，左右列 `MinWidth=0`）；
+  文件名/状态列宽由表头分隔条写 `MainViewModel.FileNameColumnWidth`，文件行模板绑定它，
+  别再在 `HierarchicalDataTemplate` 里写死 `Width="300"`。日志自动滚动只调纵向偏移，
+  `ScrollIntoView` 会把超宽行的右边缘一起横向带进视口。
 - **自定义 GroupBox 模板**：`Resources/Theme/Theme.xaml` 里标题用 `ContentPresenter`，别改回 `TextBlock Text=`。
 - **长任务阻塞 UI**：耗时操作放后台线程，UI 更新走既有 `InvokeOnUi` / `LogHub` 封装。
