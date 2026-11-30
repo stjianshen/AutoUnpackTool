@@ -111,38 +111,114 @@
         <!-- 主内容区域 -->
         <Grid Grid.Row="4">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="*"/>
+                <!--
+                    两列都允许压到 0：分栏位置完全由用户拖拽决定，
+                    不再有布局上的最小宽度把某一侧“顶住”，半屏时也能拉到底。
+                -->
+                <ColumnDefinition Width="*" MinWidth="0"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*" MinWidth="0"/>
             </Grid.ColumnDefinitions>
 
             <!-- 左侧：拖放的文件列表 -->
             <GroupBox Grid.Column="0" Header="拖拽的文件" Margin="0,0,0,0">
-                <TreeView x:Name="LstFiles" 
-                          Background="Transparent"
-                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                          ScrollViewer.VerticalScrollBarVisibility="Auto"
-                          ItemsSource="{Binding Roots}"
-                          SelectedItemChanged="TreeView_SelectedItemChanged">
-                    <TreeView.Resources>
-                        <!-- RootNode 模板 -->
-                        <HierarchicalDataTemplate DataType="{x:Type models:RootNode}" ItemsSource="{Binding Children}">
-                            <TextBlock Text="{Binding Title}" FontWeight="Bold" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
-                        </HierarchicalDataTemplate>
-                        
-                        <!-- FileItem 模板 -->
-                        <HierarchicalDataTemplate DataType="{x:Type models:FileItem}" ItemsSource="{Binding Children}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding DisplayName}" Width="300" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding Status}" Margin="10,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                            </StackPanel>
-                        </HierarchicalDataTemplate>
-                    </TreeView.Resources>
-                </TreeView>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!--
+                        文件名 / 处理状态两列：表头这条分隔线拖动后只改“文件名”列的宽度，
+                        下面所有文件行（含子节点）统一跟着变。
+                        树是缩进布局，不同深度的状态列起点天然不同，所以表头只负责给一个
+                        统一列宽，不追求和每一层像素级对齐（左缩进 20 对齐第一层文件行）。
+                    -->
+                    <Grid Grid.Row="0" Margin="20,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="FileNameColumnDefinition" Width="300"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="文件名" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <GridSplitter Grid.Column="1" Width="12"
+                                      ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                      Background="Transparent" Cursor="SizeWE"
+                                      DragDelta="FileNameColumnSplitter_DragDelta"
+                                      ToolTip="拖动调整文件名列与处理状态列的宽度">
+                            <GridSplitter.Template>
+                                <ControlTemplate TargetType="GridSplitter">
+                                    <Border Background="Transparent">
+                                        <Border x:Name="ColumnDividerLine" Width="1" HorizontalAlignment="Center"
+                                                Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ColumnDividerLine" Property="Width" Value="3"/>
+                                            <Setter TargetName="ColumnDividerLine" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </GridSplitter.Template>
+                        </GridSplitter>
+                        <TextBlock Grid.Column="2" Text="处理状态" Margin="4,0,0,0" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+
+                    <TreeView Grid.Row="1" x:Name="LstFiles" 
+                              Background="Transparent"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                              ItemsSource="{Binding Roots}"
+                              SelectedItemChanged="TreeView_SelectedItemChanged">
+                        <TreeView.Resources>
+                            <!-- RootNode 模板 -->
+                            <HierarchicalDataTemplate DataType="{x:Type models:RootNode}" ItemsSource="{Binding Children}">
+                                <TextBlock Text="{Binding Title}" FontWeight="Bold" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                            </HierarchicalDataTemplate>
+                            
+                            <!-- FileItem 模板：文件名列宽跟随表头分隔条，状态列从其后开始 -->
+                            <HierarchicalDataTemplate DataType="{x:Type models:FileItem}" ItemsSource="{Binding Children}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding DisplayName}"
+                                               Width="{Binding DataContext.FileNameColumnWidth, RelativeSource={RelativeSource AncestorType={x:Type TreeView}}}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Status}" Margin="10,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+                        </TreeView.Resources>
+                    </TreeView>
+                </Grid>
             </GroupBox>
 
-            <!-- 分隔条 -->
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"/>
+            <!--
+                分隔条：抓取区 12px（与两张卡片之间露出的空隙同宽），中间只画 1px 分隔线，
+                悬停/拖动时线变粗并换成强调色。原来只有 5px 且视觉上和空隙对不齐，
+                半屏时很难点中，看起来就像“拉不动”。
+                拖动范围不设限制（两列 MinWidth=0），可以把任意一侧拖到 0。
+            -->
+            <GridSplitter Grid.Column="1" Width="12"
+                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          Background="Transparent" Cursor="SizeWE"
+                          ToolTip="拖动调整左右两栏宽度（可拖到任意比例）">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border Background="Transparent">
+                            <Border x:Name="DividerLine" Width="1" HorizontalAlignment="Center"
+                                    Background="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="DividerLine" Property="Width" Value="3"/>
+                                <Setter TargetName="DividerLine" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
 
             <!-- 右侧：信息输出（标题跟随树选择切换日志视图） -->
             <GroupBox Grid.Column="2" Margin="0,0,0,0"

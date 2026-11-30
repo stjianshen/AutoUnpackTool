@@ -7,7 +7,9 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using AutoUnpackTool.Core.Models;
 using AutoUnpackTool.Services;
 using AutoUnpackTool.ViewModels;
@@ -74,10 +76,23 @@ namespace AutoUnpackTool
             _vm.CommitMaxExtractDepthText(CmbMaxExtractDepth.Text);
         }
 
-        #region 日志复制
+        /// <summary>
+        /// 文件名 / 处理状态表头的列宽分隔条：拖动过程中把宽度同步给 ViewModel，
+        /// 所有文件行随拖动实时换宽（只在松手时同步会显得“拖了没反应”）。
+        /// </summary>
+        private void FileNameColumnSplitter_DragDelta(object sender, DragDeltaEventArgs e)
+        {
+            if (!FileNameColumnDefinition.Width.IsAbsolute)
+                return;
 
-        // 日志区是 ListBox + TextBlock：行内文本不可选中，系统的 Ctrl+C 拿不到任何东西。
-        // 这里补三条通路——标题栏「复制日志」按钮、列表右键菜单、Ctrl+C/Ctrl+A 快捷键。
+            _vm.FileNameColumnWidth = FileNameColumnDefinition.Width.Value;
+        }
+
+        #region 日志复制与选中
+
+        // 日志每一行是只读 TextBox：鼠标可以在行内拖选任意字符，Ctrl+C 只复制选中的文字。
+        // 另外保留三条“按行”通路——标题栏「复制日志」按钮、列表右键菜单、Ctrl+C/Ctrl+A 快捷键
+        // （没有选中文字时 Ctrl+C 仍按行复制）。选中文字的情况下必须放行给文本框自己处理。
 
         /// <summary>复制当前视图的全部日志（标题栏按钮 / 右键菜单）。</summary>
         private void CopyAllLogs_Click(object sender, RoutedEventArgs e) => CopyLogEntries(_vm.Logs);

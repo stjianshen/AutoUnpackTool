@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -75,6 +75,13 @@ namespace AutoUnpackTool.ViewModels
 
         /// <summary>文件树根节点集合（绑定 TreeView）</summary>
         public ObservableCollection<RootNode> Roots { get; } = new ObservableCollection<RootNode>();
+
+        /// <summary>
+        /// 左侧文件列表「文件名」列的宽度（像素）：由表头分隔条拖动写入，
+        /// 文件行的文件名/状态列宽统一跟随，避免每个节点各调各的。
+        /// </summary>
+        [ObservableProperty]
+        private double _fileNameColumnWidth = 300;
 
         /// <summary>当前选中的树节点（TreeView 无 SelectedItem 绑定，由 View 回填）</summary>
         [ObservableProperty]
