@@ -16,19 +16,16 @@ _ReSharper*/
 # JetBrains Rider
 .idea/
 
-# 密码本（如果包含敏感信息）
-# passwords.txt
-
-# 日志文件
+# 日志与本地工具缓存
 *.log
 .history/
 .claude/
-
-# build & publish artifacts
-publish/
-
-# tooling index cache
 .codegraph/
 
-# legacy manual backups
+# 本机发布与校验产物（不入库）
+publish/
+dist/
+.tmp/
+
+# 手工备份
 AutoUnpackTool-26-*

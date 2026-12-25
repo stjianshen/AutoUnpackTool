@@ -1,0 +1,12 @@
+# 统一行尾：文本自动判定，Windows 脚本/解决方案固定 CRLF
+* text=auto
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sln text eol=crlf
+*.csproj text eol=crlf
+
+# 二进制资源不做行尾转换
+*.ico binary
+*.png binary
