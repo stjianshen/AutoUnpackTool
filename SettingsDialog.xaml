@@ -221,7 +221,7 @@
                             <CheckBox x:Name="ChkStegoDetection" Content="启用隐写模式探测（MP4/MKV 内嵌压缩包）" VerticalAlignment="Center"
                                       IsChecked="{Binding StegoDetection, Mode=TwoWay}"/>
                             <TextBlock Style="{StaticResource HintText}" Margin="0,5,0,0"
-                                       Text="默认关闭以节省资源；开启后会对视频容器做额外 7z 探测"/>
+                                       Text="默认开启，会对视频容器做额外 7z 探测（较耗时）；不需要时可关闭"/>
                         </StackPanel>
                         <StackPanel Margin="0,0,0,12">
                             <TextBlock Text="隐写探测文件大小下限（MB）:" FontSize="11" Margin="0,0,0,3"/>
