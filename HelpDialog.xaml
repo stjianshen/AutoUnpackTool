@@ -6,9 +6,11 @@
         WindowStartupLocation="CenterOwner"
         ExtendsContentIntoTitleBar="True"
         WindowBackdropType="Mica"
-        WindowCornerPreference="Round">
+        WindowCornerPreference="Round"
+        Icon="AppIcon.ico">
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="使用说明" Height="36"/>
+        <ui:TitleBar DockPanel.Dock="Top" Title="使用说明" Height="36"
+                     Icon="{ui:ImageIcon 'pack://application:,,,/AppIcon.png'}"/>
 
         <!-- 底部按钮栏 -->
         <Border DockPanel.Dock="Bottom" Padding="20,10,20,16">

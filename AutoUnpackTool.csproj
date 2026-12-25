@@ -7,7 +7,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>AutoUnpackTool</RootNamespace>
     <AssemblyName>AutoUnpackTool</AssemblyName>
-    <ApplicationIcon />
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
     <StartupObject>AutoUnpackTool.App</StartupObject>
     <!-- 抑制 NU1510 警告，因为 System.Text.Encoding.CodePages 是必需的 -->
     <NoWarn>$(NoWarn);NU1510</NoWarn>
@@ -18,6 +18,12 @@
     <Compile Remove="Core\**;.history\**" />
     <Page Remove="Core\**" />
     <None Remove="Core\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ico 同时写入 exe 资源；png 供自定义标题栏和窗口图标使用 -->
+    <Resource Include="AppIcon.ico" />
+    <Resource Include="AppIcon.png" />
   </ItemGroup>
 
   <ItemGroup>

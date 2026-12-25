@@ -7,9 +7,11 @@
         ResizeMode="NoResize"
         ExtendsContentIntoTitleBar="True"
         WindowBackdropType="Mica"
-        WindowCornerPreference="Round">
+        WindowCornerPreference="Round"
+        Icon="AppIcon.ico">
     <DockPanel>
-        <ui:TitleBar DockPanel.Dock="Top" Title="软件设置" Height="36"/>
+        <ui:TitleBar DockPanel.Dock="Top" Title="软件设置" Height="36"
+                     Icon="{ui:ImageIcon 'pack://application:,,,/AppIcon.png'}"/>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <Grid Margin="20,6,20,20">

@@ -11,7 +11,8 @@
         Closing="Window_Closing"
         ExtendsContentIntoTitleBar="True"
         WindowBackdropType="Mica"
-        WindowCornerPreference="Round">
+        WindowCornerPreference="Round"
+        Icon="AppIcon.ico">
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -23,7 +24,8 @@
         </Grid.RowDefinitions>
 
         <!-- 标题栏（内容延伸进标题栏，Mica 材质透出） -->
-        <ui:TitleBar Grid.Row="0" Title="自动觧压工具 V1.0" Height="36" Margin="0,0,0,6"/>
+        <ui:TitleBar Grid.Row="0" Title="自动觧压工具 V1.0" Height="36" Margin="0,0,0,6"
+                     Icon="{ui:ImageIcon 'pack://application:,,,/AppIcon.png'}"/>
 
         <!-- 第一行：目录选择和模式选择 -->
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,5">
