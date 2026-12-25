@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -342,7 +342,7 @@ namespace AutoUnpackTool.Core.Services
         /// - GZ: 1F 8B
         /// - BZ2: 42 5A 68
         /// - XZ: FD 37 7A 58 5A 00
-        /// - TAR: (在257字节偏移处有 "ustar")
+        /// - TAR: 标准 tar 在偏移 257 处有 "ustar" 签名；V7 等无签名 tar 用 512 字节头校验和验证
         /// - CAB: 4D 53 43 46
         /// - ISO: 43 44 30 30 31 (在32769字节偏移处)
         /// - ARJ: 60 EA
@@ -428,8 +428,15 @@ namespace AutoUnpackTool.Core.Services
                             if (header.Length >= 2 && header[0] == 0x60 && header[1] == 0xEA)
                                 return true;
 
-                            // TAR: 统一交由下方偏移 257 处的 "ustar" 签名判定（含 GNU/POSIX），
-                            // 不再仅凭扩展名+长度放行，降低非压缩包误判；非标准 tar 交由扩展名+强制模式兜底
+                            // TAR：
+                            // 1) 标准 POSIX/GNU tar 在偏移 257 处有 "ustar" 签名；
+                            // 2) 但不少旧工具/下载站打出的包是 V7 tar（没有 ustar 签名，例如用户相册里的
+                            //    课件_061.tar），只看签名会把完全合法的 tar 判成非压缩包。
+                            // 不能退回“扩展名 .tar + 文件够大就放行”（改后缀的任意文件都会误判），
+                            // 这里用 tar 头部自带的校验和验证：512 字节块中 148..155 是八进制校验和，
+                            // 等于整块字节和（校验和字段自身按空格计）。校验和通过才认为是真 tar。
+                            if (extension == ".tar" && LooksLikeTarHeader(fs, reader))
+                                return true;
 
                             if (fs.Length >= 263)
                             {
@@ -462,6 +469,81 @@ namespace AutoUnpackTool.Core.Services
                 _logger.Log($"  文件头检测失败 {Path.GetFileName(filePath)}: {ex.Message}", ConsoleColor.Gray);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 用 tar 头部的校验和判断 512 字节块是不是一个合法的 tar 条目头。
+        /// 用于识别没有 "ustar" 签名的 V7 tar（老工具、部分下载站打包），
+        /// 避免退回“扩展名 .tar 就放行”的宽松判定。
+        /// 校验和算法：块内 148..155 是八进制校验和，等于整块 512 字节之和
+        /// （计算时校验和字段自身按 8 个空格计）。部分老实现按有符号字节求和，
+        /// 两种都接受，避免把合法包判死。
+        /// </summary>
+        private static bool LooksLikeTarHeader(FileStream fs, BinaryReader reader)
+        {
+            // 一个 tar 条目头固定 512 字节，连头都放不下的文件不可能是 tar
+            if (fs.Length < 512)
+                return false;
+
+            fs.Position = 0;
+            byte[] block = reader.ReadBytes(512);
+            if (block.Length < 512)
+                return false;
+
+            // 名称字段（0..99）至少要有一个非 0 字节；全 0 是空 tar 的结束块
+            bool namePresent = false;
+            for (int i = 0; i < 100; i++)
+            {
+                if (block[i] != 0)
+                {
+                    namePresent = true;
+                    break;
+                }
+            }
+            if (!namePresent)
+                return false;
+
+            if (!TryParseTarOctal(block, 148, 8, out long storedChecksum))
+                return false;
+
+            long unsignedSum = 0;
+            long signedSum = 0;
+            for (int i = 0; i < 512; i++)
+            {
+                byte b = (i >= 148 && i < 156) ? (byte)' ' : block[i];
+                unsignedSum += b;
+                signedSum += (sbyte)b;
+            }
+
+            if (storedChecksum != unsignedSum && storedChecksum != signedSum)
+                return false;
+
+            // 类型标志：V7 常见为 '0'/NUL/' '，ustar 扩展头还有数字与字母（x/g/L/K 等）
+            byte typeFlag = block[156];
+            return typeFlag == 0 || typeFlag == (byte)' '
+                || (typeFlag >= (byte)'0' && typeFlag <= (byte)'9')
+                || (typeFlag >= (byte)'A' && typeFlag <= (byte)'Z')
+                || (typeFlag >= (byte)'a' && typeFlag <= (byte)'z');
+        }
+
+        /// <summary>
+        /// 解析 tar 头部里的八进制字段（校验和/大小/时间戳等）：右对齐，尾部补 NUL 或空格。
+        /// </summary>
+        private static bool TryParseTarOctal(byte[] block, int offset, int length, out long value)
+        {
+            value = 0;
+            int digits = 0;
+            for (int i = offset; i < offset + length; i++)
+            {
+                byte b = block[i];
+                if (b == 0 || b == (byte)' ')
+                    continue;
+                if (b < (byte)'0' || b > (byte)'7')
+                    return false;
+                value = (value << 3) + (b - (byte)'0');
+                digits++;
+            }
+            return digits > 0;
         }
         /// <summary>
         /// 根据输出模式计算输出目录

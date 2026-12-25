@@ -93,7 +93,7 @@
 | ZSTD | 28 B5 2F FD | Zstandard压缩 |
 | CAB | 4D 53 43 46 | Microsoft Cabinet |
 | ARJ | 60 EA | ARJ压缩 |
-| TAR | "ustar" (偏移257字节) | Tar归档 |
+| TAR | "ustar" (偏移257字节)；无签名时校验 512 字节头校验和 | Tar归档（兼容 V7 老格式） |
 
 ## 常见使用场景
 

@@ -215,7 +215,7 @@
 | ZSTD | `28 B5 2F FD` | Zstandard |
 | CAB | `4D 53 43 46` | Microsoft Cabinet |
 | ARJ | `60 EA` | ARJ |
-| TAR | `ustar` (偏移257) | Tar 归档 |
+| TAR | `ustar` (偏移257)；无签名时校验 512 字节头校验和 | Tar 归档（兼容 V7 老格式） |
 
 ## 🆘 故障排除
 
