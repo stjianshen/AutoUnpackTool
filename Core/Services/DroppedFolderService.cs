@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AutoUnpackTool.Core.Abstractions;
 
@@ -25,8 +26,15 @@ namespace AutoUnpackTool.Core.Services
         private readonly SmartPathService _smartPath;
         private readonly HashSet<string> _folders = new(StringComparer.OrdinalIgnoreCase);
 
+        // 正在跑收尾的批次数量：ScheduleFinalize 是 fire-and-forget，宿主（“整轮完成”提示音）
+        // 需要一个“拖入文件夹收尾还在跑吗”的判据，否则会把提示音报在扁平化之前。
+        private int _finalizingBatches;
+
         /// <summary>收尾解析出的最终路径上报给界面（宿主注入，方法内部需自行封送到 UI 线程）。</summary>
         public Action<string>? OnFinalPathResolved { get; set; }
+
+        /// <summary>是否有拖入文件夹的收尾批次还在后台执行（复位不打断它，计数器在任务内自减）。</summary>
+        public bool IsFinalizing => Volatile.Read(ref _finalizingBatches) > 0;
 
         public DroppedFolderService(IAppLogger logger, SmartPathService smartPath)
         {
@@ -132,41 +140,52 @@ namespace AutoUnpackTool.Core.Services
 
             _logger.Log($"[智能路径] {trigger}：开始处理拖入的文件夹（{folders.Count} 个）...", ConsoleColor.Cyan);
 
+            // 计数器先加再起任务（不能放进 Task 里）：否则宿主的“整轮完成”判据会看到一个还没开始的空窗
+            Interlocked.Increment(ref _finalizingBatches);
+
             _ = Task.Run(async () =>
             {
-                // 与解压收尾共用同一把锁：两者都会移动目录树，必须串行
-                await _smartPath.FinalizeLock.WaitAsync();
                 try
                 {
-                    foreach (var folder in folders)
+                    // 与解压收尾共用同一把锁：两者都会移动目录树，必须串行
+                    await _smartPath.FinalizeLock.WaitAsync();
+                    try
                     {
-                        if (!Directory.Exists(folder))
+                        foreach (var folder in folders)
                         {
-                            _logger.Log($"[智能路径] 文件夹已不存在，跳过: {folder}", ConsoleColor.Gray);
-                            continue;
+                            if (!Directory.Exists(folder))
+                            {
+                                _logger.Log($"[智能路径] 文件夹已不存在，跳过: {folder}", ConsoleColor.Gray);
+                                continue;
+                            }
+
+                            // 逐个隔离：一个文件夹失败不能连带跳过后面所有的文件夹
+                            try
+                            {
+                                _logger.Log($"[智能路径] 处理拖入的文件夹: {folder}", ConsoleColor.Cyan);
+                                await _smartPath.ProcessSmartPathBatchAsync(folder);
+
+                                string finalPath = _smartPath.FindFinalFlattenedPath(folder) ?? folder;
+                                OnFinalPathResolved?.Invoke(finalPath);
+                                _logger.Log($"[智能路径] 文件夹最终路径: {finalPath}", ConsoleColor.Green);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.Log($"[智能路径] 处理文件夹失败 {folder}: {ex.Message}", ConsoleColor.Red);
+                            }
                         }
 
-                        // 逐个隔离：一个文件夹失败不能连带跳过后面所有的文件夹
-                        try
-                        {
-                            _logger.Log($"[智能路径] 处理拖入的文件夹: {folder}", ConsoleColor.Cyan);
-                            await _smartPath.ProcessSmartPathBatchAsync(folder);
-
-                            string finalPath = _smartPath.FindFinalFlattenedPath(folder) ?? folder;
-                            OnFinalPathResolved?.Invoke(finalPath);
-                            _logger.Log($"[智能路径] 文件夹最终路径: {finalPath}", ConsoleColor.Green);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.Log($"[智能路径] 处理文件夹失败 {folder}: {ex.Message}", ConsoleColor.Red);
-                        }
+                        _logger.Log("[智能路径] 所有拖入文件夹处理完成", ConsoleColor.Green);
                     }
-
-                    _logger.Log("[智能路径] 所有拖入文件夹处理完成", ConsoleColor.Green);
+                    finally
+                    {
+                        _smartPath.FinalizeLock.Release();
+                    }
                 }
                 finally
                 {
-                    _smartPath.FinalizeLock.Release();
+                    // 计数器必须真的归零：宿主的“整轮完成”提示音靠它判断收尾是否落地
+                    Interlocked.Decrement(ref _finalizingBatches);
                 }
             });
 

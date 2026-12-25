@@ -97,6 +97,13 @@ namespace AutoUnpackTool.Core.Configuration
         public bool FastPasswordTest { get; set; } = true;
 
         /// <summary>
+        /// 解压完成提示音：None=不提示（默认，老配置升级后不会突然出声）；
+        /// PerRootNode=每个拖入的根节点（顶级压缩包 / 拖入的文件夹）解压并扁平化完成后响一声；
+        /// Overall=整轮任务全部结束（含后台扁平化收尾）后响一声。
+        /// </summary>
+        public CompletionSoundMode CompletionSound { get; set; } = CompletionSoundMode.None;
+
+        /// <summary>
         /// 隐写探测文件大小下限（MB），低于该值不做隐写探测
         /// 默认 10MB（视频文件通常不会太小）
         /// </summary>

@@ -48,4 +48,15 @@ namespace AutoUnpackTool.Core.Configuration
         Concatenate,        // 拼接文件夹名字
         SmartSelect         // 智能选择（优先选择长的、含中日韩文字的）
     }
+
+    /// <summary>
+    /// 解压完成提示音模式（解压 + 扁平化收尾都结束之后再响）。
+    /// 数值直接作为设置界面下拉框的索引，改动顺序要同步改 SettingsViewModel/XAML。
+    /// </summary>
+    public enum CompletionSoundMode
+    {
+        None = 0,           // 不提示
+        PerRootNode = 1,    // 每个拖入的根节点（顶级压缩包 / 拖入的文件夹）完成后提示
+        Overall = 2         // 整轮任务全部结束（含扁平化收尾）后提示一次
+    }
 }

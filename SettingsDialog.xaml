@@ -118,6 +118,26 @@
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,3,0,0"
                                        Text="默认「跳过」：只在名字相同且内容一致时丢弃新的那一份，内容不同仍会保留两份；判重采用长度+首中尾抽样摘要。"/>
                         </StackPanel>
+
+                        <!-- 解压完成提示音 -->
+                        <StackPanel Margin="0,0,0,15">
+                            <TextBlock Text="解压完成提示音:" FontWeight="Bold" Margin="0,0,0,5"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox x:Name="CmbCompletionSound" Width="240" Height="30" Padding="5,2,5,2"
+                                          VerticalContentAlignment="Center"
+                                          SelectedIndex="{Binding CompletionSoundIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="不提示"/>
+                                    <ComboBoxItem Content="每个拖入的根节点完成时"/>
+                                    <ComboBoxItem Content="整轮全部完成时（只响一次）"/>
+                                </ComboBox>
+                                <ui:Button x:Name="BtnPreviewCompletionSound" Content="试听" Width="80" Height="30" Margin="10,0,0,0"
+                                           Command="{Binding PreviewCompletionSoundCommand}"/>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                       Text="「每个根节点」= 每拖入一个压缩包 / 文件夹，解压并扁平化收尾后响一声；「整轮全部完成」= 本轮所有任务（含后台扁平化收尾）结束后响一声。"/>
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,3,0,0"
+                                       Text="声音取自 Windows 系统「信息」提示音（设置 → 声音），系统静音或关掉该声音时不会响。"/>
+                        </StackPanel>
                     </StackPanel>
                 </Expander>
 

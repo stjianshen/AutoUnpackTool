@@ -27,6 +27,7 @@ namespace AutoUnpackTool.ViewModels
         private readonly Dispatcher _dispatcher;
         private readonly IDialogService _dialogs;
         private readonly LogHub _logHub;
+        private readonly CompletionSoundService _sounds;
 
         private RootNode _rootNode = new RootNode { Title = "待解压任务(共0个文件)" };
         private ObservableCollection<FileItem> _fileList => _rootNode.Children;
@@ -44,6 +45,18 @@ namespace AutoUnpackTool.ViewModels
         private readonly FileCollector _collector;
 
         private bool _suppressBlacklistToggleEvent = true; // 初始化期间不响应开关变化
+
+        /// <summary>
+        /// 「整轮完成」提示音的批次号：新拖入、强制中止、下一次整轮完成都会 +1，
+        /// 之前挂着的等待循环看到批次号变了就静默放弃，避免给上一轮补一声迟到的提示音。
+        /// </summary>
+        private int _completionSoundEpoch;
+
+        /// <summary>
+        /// 本轮是否真的排过任务（1=排过）。监控循环在“切到自动解压但队列为空”时也会跑一遍
+        /// 并正常退出，没有这个标记就会在纯粹的设置操作后白响一声。
+        /// </summary>
+        private int _runHadWork;
 
         // 以下状态由 ExtractionPipeline 持有，ViewModel 侧只转发真正需要在宿主读写的几项。
         // 转发别名每一个都是“窗口能直接动管线内部”的缺口，所以只保留有使用处的；
@@ -184,13 +197,15 @@ namespace AutoUnpackTool.ViewModels
             ConflictResolver conflicts,
             FileOperationService fileOps,
             SevenZipExtractorFactory extractorFactory,
-            DroppedFolderService droppedFolders)
+            DroppedFolderService droppedFolders,
+            CompletionSoundService completionSounds)
         {
             _settings = settings;
             _logger = logger;
             _dialogs = dialogs;
             _logHub = logHub;
             _dispatcher = dispatcher;
+            _sounds = completionSounds;
             _blacklistService = blacklistService;
             _archiveNameCleaner = archiveNameCleaner;
             _volumeDetector = volumeDetector;
@@ -220,6 +235,8 @@ namespace AutoUnpackTool.ViewModels
             _collector.OnTitleChanged = UpdateRootNodeTitle;
             _smartPath.GetAllItemsSnapshot = _pipeline.SnapshotAllItems;
             _pipeline.OnTopLevelCompleted = UpdateTopLevelItemCompletedStatus;
+            // 整轮结束（队列清空）→ 宿主判断收尾是否落地再决定要不要响「整体完成」提示音
+            _pipeline.OnAllProcessingCompleted = ApplyAllProcessingCompleted;
 
             _logger.Log("系统就绪，请拖拽压缩文件到窗口...", ConsoleColor.Green);
 
@@ -420,6 +437,11 @@ namespace AutoUnpackTool.ViewModels
                 {
                     _logger.Log($"已添加 {addedCount} 个压缩文件到列表", ConsoleColor.Blue);
 
+                    // 有新任务入队：上一轮可能还挂着的「整体完成」提示音等待作废，
+                    // 免得新一轮刚开始就响一声属于旧任务的提示音
+                    Interlocked.Increment(ref _completionSoundEpoch);
+                    MarkRunHadWork();
+
                     // 将新文件添加到待处理队列（避免重复添加）
                     foreach (var fileItem in newFileItems)
                     {
@@ -569,6 +591,7 @@ namespace AutoUnpackTool.ViewModels
             }
 
             // 启动双队列处理流程
+            MarkRunHadWork();
             _pipeline.StartDualQueueProcessing();
         }
 
@@ -586,6 +609,8 @@ namespace AutoUnpackTool.ViewModels
                     _pendingQueue.Enqueue(fileItem);
                 }
             }
+
+            MarkRunHadWork();
 
             // 启动双队列处理流程（只会运行测试线程）
             _pipeline.StartDualQueueProcessing();
@@ -706,6 +731,11 @@ namespace AutoUnpackTool.ViewModels
         /// <summary>强制中止并复位到初始状态（原「清空内容」，运行中卡住时的唯一逃生口）</summary>
         private void ForceReset()
         {
+            // 强制中止是用户主动打断：这一轮的「整体完成」提示音不能再响，
+            // 本轮“排过任务”的标记也一并清掉（复位后再切自动模式不该补一声）
+            Interlocked.Increment(ref _completionSoundEpoch);
+            Interlocked.Exchange(ref _runHadWork, 0);
+
             // 1. 取消所有正在运行的操作
             _pipeline.CancelAllOperations();
 
@@ -923,6 +953,69 @@ namespace AutoUnpackTool.ViewModels
             {
                 FinalPathText = text;
             });
+
+            // 拖入的文件夹本身也是一个根节点：它的扁平化收尾在 DroppedFolderService 里
+            // 逐个文件夹结束时回调到这里（顶层压缩包走 UpdateTopLevelItemCompletedStatus）
+            _sounds.NotifyRootCompleted(Path.GetFileName(text));
+        }
+
+        /// <summary>
+        /// 整轮处理流程结束（ExtractionPipeline 监控循环退出后的回调，非 UI 线程）。
+        /// 「整体完成」提示音要等后台收尾落地后再响，见 <see cref="NotifyOverallWhenSettledAsync"/>。
+        /// </summary>
+        public void ApplyAllProcessingCompleted()
+        {
+            // 先消费“本轮是否排过任务”：切到自动解压但队列为空时监控也会正常跑一遍，
+            // 那种“完成”不能响（否则改个设置就叮一声）。
+            if (Interlocked.Exchange(ref _runHadWork, 0) == 0)
+                return;
+
+            if (_settings.CompletionSound != CompletionSoundMode.Overall)
+                return;
+
+            int epoch = Interlocked.Increment(ref _completionSoundEpoch);
+            _ = NotifyOverallWhenSettledAsync(epoch);
+        }
+
+        /// <summary>
+        /// 标记本轮确实排过任务（拖入文件 / 手动开始 / 只测密码）。
+        /// 「整轮完成」提示音以此过滤空队列启动的伪完成。
+        /// </summary>
+        private void MarkRunHadWork() => Interlocked.Exchange(ref _runHadWork, 1);
+
+        /// <summary>
+        /// 等 fire-and-forget 的收尾（顶级扁平化、兜底批量、拖入文件夹）真正落地后，
+        /// 再播放「整轮完成」提示音——监控循环退出时它们可能还在搬目录，立刻响会把完成时间报早。
+        /// </summary>
+        private async Task NotifyOverallWhenSettledAsync(int epoch)
+        {
+            // 上限只是防呆：收尾异常卡死时不要把提示音永远挂着
+            var deadline = DateTime.UtcNow.AddMinutes(10);
+            bool settled = false;
+
+            while (DateTime.UtcNow < deadline)
+            {
+                if (Volatile.Read(ref _completionSoundEpoch) != epoch)
+                    return; // 新一轮开始 / 被强制中止，这一声作废
+
+                if (!_pipeline.HasPendingFinalization && !_droppedFolders.IsFinalizing)
+                {
+                    settled = true;
+                    break;
+                }
+
+                await Task.Delay(200).ConfigureAwait(false);
+            }
+
+            if (Volatile.Read(ref _completionSoundEpoch) != epoch)
+                return;
+
+            if (!settled)
+            {
+                _logger.Log("[提示音] 等待扁平化收尾超时，按整轮完成处理", ConsoleColor.Yellow);
+            }
+
+            _sounds.NotifyAllCompleted();
         }
 
         /// <summary>把动作封送到 UI 线程（等价于原 Dispatcher.Invoke）</summary>
@@ -989,6 +1082,9 @@ namespace AutoUnpackTool.ViewModels
                 });
 
                 _logger.Log($"[{topLevelItem.FileName}] 状态已更新: 解压完成-扁平化处理完成", ConsoleColor.Green);
+
+                // 每个根节点「解压 + 扁平化」走完的时机就在收尾阶段全部结束时（本回调）
+                _sounds.NotifyRootCompleted(topLevelItem.FileName);
             }
             catch (Exception ex)
             {

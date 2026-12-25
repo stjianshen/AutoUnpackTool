@@ -107,6 +107,33 @@ namespace AutoUnpackTool.Core.Services
         /// <summary>顶级项完成状态更新的宿主回调（需在 UI 线程改 FileItem / 控件）。</summary>
         public Action<string>? OnTopLevelCompleted { get; set; }
 
+        /// <summary>
+        /// 整轮任务结束后的宿主回调（双队列已退出、拖入文件夹收尾已排上；非 UI 线程）。
+        /// 只在正常结束（未被强制中止）时触发。「整体完成」提示音用它。
+        /// 注意此时 fire-and-forget 的收尾可能还没落地，宿主需要再等
+        /// <see cref="HasPendingFinalization"/> / DroppedFolderService.IsFinalizing 归零。
+        /// </summary>
+        public Action? OnAllProcessingCompleted { get; set; }
+
+        /// <summary>
+        /// 是否还有后台收尾没落地（顶级扁平化 / 兜底批量）。整轮完成提示音据此外延。
+        /// </summary>
+        public bool HasPendingFinalization
+        {
+            get
+            {
+                lock (_finalizingTopArchives)
+                {
+                    if (_finalizingTopArchives.Count > 0)
+                        return true;
+                }
+
+                // 兜底批量扁平化不登记在 _finalizingTopArchives 里（它自己抢收尾锁），
+                // 锁被占着就说明还有收尾在动目录树
+                return _smartPath.FinalizeLock.CurrentCount == 0;
+            }
+        }
+
         // 与 MainWindow 原字段同名转发
         private ConcurrentDictionary<string, byte> _extractedDirectoryNodes => _smartPath.ExtractedDirectoryNodes;
 
@@ -868,6 +895,10 @@ namespace AutoUnpackTool.Core.Services
                     // 双队列已退出、状态栏已复位，这里不需要再等空闲；
                     // 具体条件判断、快照、串行锁与异常隔离都在 DroppedFolderService 里（唯一实现）。
                     _droppedFolders.ScheduleFinalize("处理流程完成", isBusy: false);
+
+                    // 队列已清空这一事实报给宿主。此时上面的收尾可能还在后台跑，
+                    // 宿主自己等 HasPendingFinalization / IsFinalizing 归零后再出声。
+                    OnAllProcessingCompleted?.Invoke();
                 }
             }
             catch (Exception ex)

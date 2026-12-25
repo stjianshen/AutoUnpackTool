@@ -60,6 +60,10 @@ namespace AutoUnpackTool.ViewModels
         [ObservableProperty]
         private bool _fastPasswordTest;
 
+        /// <summary>完成提示音模式索引：0=不提示 1=每个根节点 2=整轮完成（与 CompletionSoundMode 数值一致）</summary>
+        [ObservableProperty]
+        private int _completionSoundIndex;
+
         /// <summary>最终产物文件数阈值（文本框绑定，0=禁用）</summary>
         [ObservableProperty]
         private string _artifactThreshold = "10";
@@ -164,6 +168,7 @@ namespace AutoUnpackTool.ViewModels
             StegoMinSizeMB = Settings.StegoDetectionMinFileSizeMB.ToString();
             InstallerExtractMode = Settings.InstallerExtractMode;
             FastPasswordTest = Settings.FastPasswordTest;
+            CompletionSoundIndex = (int)Settings.CompletionSound;
             ArtifactThreshold = Settings.FinalArtifactFileCountThreshold.ToString();
 
             // 加载智能路径处理模式
@@ -304,6 +309,15 @@ namespace AutoUnpackTool.ViewModels
         }
 
         /// <summary>
+        /// 试听完成提示音：不看当前选择直接响一声，否则选「不提示」时按钮像坏了
+        /// </summary>
+        [RelayCommand]
+        private void PreviewCompletionSound()
+        {
+            CompletionSoundService.PlayPreview();
+        }
+
+        /// <summary>
         /// 保存配置（校验 + 字段映射 + 落盘）
         /// </summary>
         [RelayCommand]
@@ -391,6 +405,9 @@ namespace AutoUnpackTool.ViewModels
                 Settings.InstallerExtractMode = InstallerExtractMode;
                 Settings.FastPasswordTest = FastPasswordTest;
                 Settings.FinalArtifactFileCountThreshold = artifactThreshold;
+
+                // 保存完成提示音（CompletionSoundService 每次播放都重新读 Settings，保存后立即生效）
+                Settings.CompletionSound = (CompletionSoundMode)Math.Clamp(CompletionSoundIndex, 0, 2);
 
                 // 保存智能路径处理模式
                 if (SmartPathConcatenate)

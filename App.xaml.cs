@@ -60,6 +60,8 @@ namespace AutoUnpackTool
             services.AddSingleton<IClipboardService, ClipboardService>();
             services.AddSingleton<IThemeService, ThemeService>();
             services.AddSingleton<IDialogService, DialogService>();
+            // 解压完成提示音：播放留在 UI 层（Core 是跨平台 net10.0，引用不到 System.Media）
+            services.AddSingleton<CompletionSoundService>();
 
             // 配置（配置文件路径与重构前一致：%AppData%\AutoUnpackTool\settings.json）
             services.AddSingleton(_ => AppSettings.Load());
