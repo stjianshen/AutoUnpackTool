@@ -77,6 +77,7 @@ dotnet publish .\AutoUnpackTool.csproj -c Release -r win-x64 --self-contained tr
 - 仅支持 Windows（WPF），发布包只提供 win-x64。
 - 没有 7-Zip（`7z.exe`）无法解压；各种压缩格式能否处理取决于所装 7-Zip 版本。
 - 仅提供便携 zip，不含安装程序。
+- 发布 exe 未做 Authenticode 代码签名，首次运行时 Windows SmartScreen 可能提示；请用 `SHA256SUMS.txt` 核对下载文件的 SHA-256。
 - 隐写探测基于 7-Zip 的 `-t#` 哈希扫描，较耗时且属于启发式，可能漏检。
 
 ## 许可
