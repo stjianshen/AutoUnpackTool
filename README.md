@@ -1,138 +1,86 @@
-# AutoUnpackTool - 自动解压工具
+# AutoUnpackTool
 
-一个基于 C# WPF 开发的智能自动解压工具，支持自动测试密码并解压加密的压缩文件。
+AutoUnpackTool 是一个面向 Windows 10 / 11（x64）的自动解压桌面工具：把压缩包或文件夹拖进窗口，它会识别压缩格式、自动测试密码、递归解压嵌套压缩包，并在收尾阶段把多余的多层目录整理成最终产物。使用 C#、WPF 与 .NET 10 编写。
 
-## ✨ 功能特性
+## 功能
 
-### 已实现
-- ✅ **文件拖拽**：支持拖拽单个或多个压缩文件到窗口
-- ✅ **自动解压**：拖拽后自动开始解压（可关闭）
-- ✅ **智能密码测试**：
-  - **无密码优先**：先尝试无密码解压，提高效率
-  - **LRU 智能排序**：基于使用频率和最近使用时间的综合评分算法 (`Score = UsageCount * 10 + 100 * exp(-hoursSinceLastUse / 24)`)，高频且最近使用的密码优先测试
-  - **增量测试**：避免对已测试文件的重复遍历
-- ✅ **扩展名匹配**：
-  - **可配置检测列表**：自定义哪些扩展名需要检测为压缩文件
-  - **排除列表**：直接跳过不需要检测的文件类型（优先级最高）
-  - **魔术数验证**：符合扩展名的文件会用文件头特征验证是否为真正的压缩文件
-  - **智能检测流程**：排除 → 包含+验证 → 纯魔术数检测
-- ✅ **实际解压功能**：集成 7-Zip 实现真实解压
-- ✅ **软件设置**：可配置 7z.exe 路径、线程数、文件处理方式、扩展名匹配规则
-- ✅ **密码本管理**：
-  - **路径配置**：支持通过 `AppSettings.PasswordFilePath` 配置外部密码文件路径
-  - **永久密码**：直接保存在 `settings.json` 中
-  - **一次性密码**：运行时添加，重启后自动清除（内存存储）
-- ✅ **异步处理**：使用 async/await 确保 UI 流畅
-- ✅ **详细日志**：实时显示处理过程和状态，包括扩展名检测结果
-- ✅ **配置保存**：自动保存设置到 `%APPDATA%\AutoUnpackTool\settings.json`
+- **拖入即处理**：支持一次拖入多个压缩文件或文件夹，提供自动解压 / 手动解压两种模式。
+- **密码测试**：先尝试无密码，再测试一次性密码与永久密码（按使用次数与最近使用时间排序）；密码可在「编辑密码」中维护，也可在设置里指定每行一个密码的 TXT 密码本。快速密码测试先用 `7z l -slt` 探测加密标志，未加密的包免去全量校验。
+- **递归与分卷**：解压产物中的压缩包会继续识别并递归处理（最大层数可设，0 = 不限制）；识别 `.7z.001`、`.part1.rar`、`.zip.001`、`.z01`、`.r00` 等分卷组；可自动清理 `xxx.rar删1` 这类被加料的后缀。
+- **智能路径整理**：多层嵌套且「只有一个子目录、没有其它内容」时，把深层内容提升到顶层并清理空目录。目录名支持「拼接」与「智能选择」（偏好更长、含中日韩文字的目录名）；输出产物重名时可选跳过 / 覆盖 / 重命名。
+- **黑名单**：用通配符或正则规则匹配文件，命中项会被**永久删除（不进回收站）**；命中的空目录也会被清理，但有内容的目录不会递归删除。主界面可一键停用。
+- **隐写载体探测**：默认开启，使用 7-Zip `-t#` 扫描 MP4/MKV 等视频容器里内嵌的压缩包，优先按区间裁出真实压缩包。
+- **安装包解压模式**：保留产物目录结构，跳过产物黑名单删除与智能路径扁平化，只识别分卷 / 隐写产物。
+- **界面**：WPF-UI Fluent 界面与主题（跟随系统 / 浅色 / 深色）；可拖动的主分栏与文件名列宽；日志按选中节点过滤，支持行内选字、按行复制与复制整个视图；解压完成提示音（默认不提示）。
 
-### 规划中
-- ⏳ 多层压缩递归解压
-- ⏳ 分卷压缩支持
-- ⏳ 移动到回收站功能
-- ⏳ 更多文件处理选项
+## 下载与安装
 
-## 🚀 快速开始
+从 [GitHub Releases](https://github.com/stjianshen/AutoUnpackTool/releases/latest) 下载最新版本 **2.1.0**：
 
-### 系统要求
-- Windows 10/11
-- .NET 10.0 Runtime
-- 7-Zip（必需）
+- `AutoUnpackTool-2.1.0-win-x64.zip`：自包含的 Windows x64 单文件程序（内含 .NET 运行时，无需另装 .NET）
+- `SHA256SUMS.txt`：上述资产的 SHA-256 校验和（格式为 `<hash>  <文件名>`）
 
-### 安装步骤
+解压 zip 到任意目录，双击 `AutoUnpackTool.exe` 即可。首次使用需要在「软件设置」里指定 `7z.exe` 路径——**7-Zip 是必需的外部依赖，本仓库与发行包都不附带 7-Zip**，请到 [7-Zip 官网](https://www.7-zip.org/) 安装（通常为 `C:\Program Files\7-Zip\7z.exe`）。
 
-1. **下载并安装 7-Zip**
-   - 访问：https://www.7-zip.org/
-   - 下载并安装 Windows 版本
-   - 记住 `7z.exe` 的安装路径（通常在 `C:\Program Files\7-Zip\`）
+系统要求：Windows 10 / 11 x64。
 
-2. **编译项目**
-   ```bash
-   cd AutoUnpackTool
-   dotnet restore
-   dotnet build
-   ```
+## 使用
 
-3. **运行程序**
-   ```bash
-   dotnet run
-   ```
+1. 打开「软件设置」，选择 `7z.exe` 并点「保存配置」；
+2. 在顶部选择输出目录，并选择「自动解压」或「手动解压」；
+3. 把压缩文件或文件夹拖进窗口（窗口打开后可继续拖入）；
+4. 按界面提示点击主按钮，右侧查看日志、状态与最终路径。
 
-### 首次配置
+更完整的说明见 [USAGE.md](USAGE.md)。
 
-1. 启动程序后，点击 **"软件设置"** 按钮
-2. 点击 **"浏览..."** 选择 7z.exe 文件
-3. 配置其他选项（可选）
-4. 点击 **"保存"**
+## 从源码构建
 
-详细使用说明请查看 [USAGE.md](USAGE.md)
+需要 Windows 与 .NET SDK 10（本版本使用 10.0.204 构建）。
 
-## 📖 使用流程
-
-1. **配置 7z.exe 路径**（仅首次需要）
-2. **选择输出目录**
-3. **拖拽压缩文件到窗口**
-4. **等待自动解压完成**
-
-程序会自动：
-- 尝试无密码解压
-- 逐个测试密码本中的密码
-- 找到正确密码后解压
-- 显示详细的处理日志
-
-## 📂 项目结构
-
-```
-AutoUnpackTool/
-├── App.xaml                 # 应用程序入口
-├── MainWindow.xaml          # 主窗口界面
-├── MainWindow.xaml.cs       # 主窗口逻辑
-├── SettingsDialog.xaml      # 设置对话框界面
-├── SettingsDialog.xaml.cs   # 设置对话框逻辑
-├── AppSettings.cs           # 配置管理类
-├── SevenZipExtractor.cs     # 7z 解压引擎
-├── passwords.txt            # 示例密码本
-└── USAGE.md                 # 使用指南
+```powershell
+git clone https://github.com/stjianshen/AutoUnpackTool.git
+cd AutoUnpackTool
+dotnet build .\AutoUnpackTool.sln -c Debug
+dotnet run --project .\AutoUnpackTool.csproj
 ```
 
-## 🔧 技术栈
+发布自包含单文件版本（与 Releases 里的资产相同的构建参数）：
 
-- **语言**：C# 13
-- **框架**：.NET 10.0 WPF
-- **UI**：XAML
-- **解压引擎**：7-Zip CLI
-- **配置存储**：JSON (System.Text.Json)
-- **异步模型**：async/await + Task
-
-## 📝 配置文件
-
-配置保存在：
-```
-%APPDATA%\AutoUnpackTool\settings.json
+```powershell
+dotnet publish .\AutoUnpackTool.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:DebugType=none -p:DebugSymbols=false -o .\publish
 ```
 
-包含以下设置：
-- `SevenZipPath`: 7z.exe 路径
-- `PasswordFilePath`: 密码本路径
-- `ThreadCount`: 并发线程数
-- `FileAfterExtract`: 解压后文件处理方式
+仓库目前没有自动化测试工程；`Core` 的关键行为用临时控制台断言工程验证（放在已忽略的 `obj/` 下，不提交）。构建与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-## ⚠️ 注意事项
+## 项目结构
 
-- **必须配置 7z.exe 路径才能使用解压功能**
-- 建议在测试时使用不重要的文件
-- 大文件解压可能需要较长时间
-- 确保输出目录有足够的磁盘空间
+| 路径 | 说明 |
+| --- | --- |
+| `Core/` | 与界面无关的类库 `AutoUnpackTool.Core`：配置、解压管线、密码、路径整理、黑名单、隐写探测等 |
+| `ViewModels/` | MVVM 视图模型（主窗口、设置、密码本、黑名单） |
+| `Services/` | UI 层服务（日志、主题、对话框、剪贴板、完成提示音） |
+| `*.xaml` / `*.xaml.cs` | 主窗口与各对话框 |
+| `Resources/Theme/Theme.xaml` | 主题资源 |
+| `publish.bat` | 本机发布自包含单文件版本的脚本 |
 
-##  贡献
+## 配置、隐私与数据
 
-欢迎提交 Issue 和 Pull Request！
+- 配置文件：`%APPDATA%\AutoUnpackTool\settings.json`（解压相关设置、黑名单规则、永久密码都以 JSON 保存）。
+- **永久密码以明文保存在该 JSON 中**；一次性密码只保存在内存中，退出后清除。请勿把配置文件分享给他人。
+- 程序不发起网络请求、不包含遥测；只会启动你在设置里指定的 `7z.exe` 做本地解压 / 探测。
+- 黑名单命中项会被永久删除（不经回收站），默认规则列表为空；使用前请确认规则范围。
 
-## 📄 许可证
+## 已知限制
 
-MIT License
+- 仅支持 Windows（WPF），发布包只提供 win-x64。
+- 没有 7-Zip（`7z.exe`）无法解压；各种压缩格式能否处理取决于所装 7-Zip 版本。
+- 仅提供便携 zip，不含安装程序。
+- 隐写探测基于 7-Zip 的 `-t#` 哈希扫描，较耗时且属于启发式，可能漏检。
 
----
+## 许可
 
-**当前版本**：V1.0  
-**最后更新**：2026-04-05
+本项目采用 [MIT License](LICENSE)。第三方依赖及其许可信息见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+问题反馈：<https://github.com/stjianshen/AutoUnpackTool/issues>
