@@ -46,6 +46,6 @@ namespace AutoUnpackTool.Core.Configuration
     public enum SmartPathMode
     {
         Concatenate,        // 拼接文件夹名字
-        SmartSelect         // 智能选择（优先选择长的、有日文的）
+        SmartSelect         // 智能选择（优先选择长的、含中日韩文字的）
     }
 }

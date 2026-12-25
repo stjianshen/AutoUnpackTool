@@ -143,12 +143,12 @@
                                 <TextBlock Text="处理模式:" FontWeight="Bold" Margin="0,0,0,5"/>
                                 <RadioButton x:Name="RdoSmartPathConcatenate" Content="拼接文件夹名字" GroupName="SmartPathMode" Margin="0,0,0,5"
                                              IsChecked="{Binding SmartPathConcatenate, Mode=TwoWay}"/>
-                                <RadioButton x:Name="RdoSmartPathSmartSelect" Content="智能选择（优先选择长的、有日文的）" GroupName="SmartPathMode"
+                                <RadioButton x:Name="RdoSmartPathSmartSelect" Content="智能选择（优先选择长的、含中日韩文字的）" GroupName="SmartPathMode"
                                              IsChecked="{Binding SmartPathSmartSelect, Mode=TwoWay}"/>
                                 <TextBlock Style="{StaticResource HintText}" FontSize="10" Margin="0,3,0,0"
                                            Text="• 拼接模式：将所有层级文件夹名用下划线连接"/>
                                 <TextBlock Style="{StaticResource HintText}" FontSize="10" Margin="0,2,0,0"
-                                           Text="• 智能选择：根据文件夹名长度和是否包含日文自动选择最合适的名称"/>
+                                           Text="• 智能选择：根据文件夹名长度和是否包含中日韩文字自动选择最合适的名称"/>
                             </StackPanel>
                         </StackPanel>
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -890,6 +890,15 @@ namespace AutoUnpackTool.Core.Services
         }
 
         /// <summary>
+        /// 智能选择模式下给候选名打分的“有语种信息的文字”范围：假名、汉字（含扩展 A）、
+        /// 韩文音节/Jamo。带这些文字的名字通常是压缩包里的内容目录（写真集名、作品名），
+        /// 而序号式压缩包名（课件_061 / 002 / 188）往往只有数字和短标签。
+        /// 此前只认日文与汉字，韩文目录名（如 Pia (피아) ...）拿不到分，
+        /// 于是输给同样带汉字的短包名，写真目录名被改写（见 BUGFIX_SMART_PATH_NAME_SELECTION.md）。
+        /// </summary>
+        private const string LocaleScriptPattern = @"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]";
+
+        /// <summary>
         /// 根据配置模式决定最终的文件夹名称
         /// </summary>
         public string DetermineFolderName(string parentName, string childName)
@@ -904,17 +913,20 @@ namespace AutoUnpackTool.Core.Services
             }
             else
             {
-                // 智能选择模式
-                bool parentHasJapanese = System.Text.RegularExpressions.Regex.IsMatch(
-                    normalizedParentName, @"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF]");
-                bool childHasJapanese = System.Text.RegularExpressions.Regex.IsMatch(
-                    normalizedChildName, @"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF]");
+                // 智能选择模式：有语种文字 +100（说明名字有语义），长名再 +50
+                bool parentHasLocaleScript = System.Text.RegularExpressions.Regex.IsMatch(
+                    normalizedParentName, LocaleScriptPattern);
+                bool childHasLocaleScript = System.Text.RegularExpressions.Regex.IsMatch(
+                    normalizedChildName, LocaleScriptPattern);
 
                 bool parentIsLong = normalizedParentName.Length > 10;
                 bool childIsLong = normalizedChildName.Length > 10;
 
-                int parentScore = (parentHasJapanese ? 100 : 0) + (parentIsLong ? 50 : 0);
-                int childScore = (childHasJapanese ? 100 : 0) + (childIsLong ? 50 : 0);
+                int parentScore = (parentHasLocaleScript ? 100 : 0) + (parentIsLong ? 50 : 0);
+                int childScore = (childHasLocaleScript ? 100 : 0) + (childIsLong ? 50 : 0);
+
+                _logger.Log($"[批量智能路径] [DEBUG] 名称评分: {normalizedParentName}={parentScore}, "
+                            + $"{normalizedChildName}={childScore}", ConsoleColor.Gray);
 
                 // 选择评分高的，评分相同选较长的
                 if (childScore > parentScore || (childScore == parentScore && normalizedChildName.Length > normalizedParentName.Length))
