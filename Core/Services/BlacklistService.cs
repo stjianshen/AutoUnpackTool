@@ -263,6 +263,85 @@ namespace AutoUnpackTool.Core.Services
         }
 
         /// <summary>
+        /// 收集阶段按名字清理**空**黑名单文件夹（拖入文件夹扫描用）。
+        ///
+        /// 与 DeleteBlacklistedFilesUnderDirectory 的关键区别：这里只删空目录、绝不递归，
+        /// 命中但仍有内容的文件夹原样保留。拖入的是用户自己的素材目录，目录名撞上规则
+        /// （比如恰好叫「解压密码说明.txt」或「xxx推广」）时整棵删掉就是数据事故；
+        /// 空目录才说明它只是解压/下载残留的空壳。
+        /// 由深到浅处理：子目录先删，命中的父目录才可能变空并同样命中。
+        /// </summary>
+        /// <param name="rootDir">扫描根目录（只处理其子孙目录，根目录自身不参与判删）</param>
+        /// <returns>实际删除的空目录数量</returns>
+        public int DeleteBlacklistedEmptyDirectories(string rootDir)
+        {
+            if (string.IsNullOrEmpty(rootDir) || !Directory.Exists(rootDir))
+                return 0;
+
+            // 黑名单停用时不值得白枚举一棵目录树
+            if (_settings.SkipBlacklist)
+                return 0;
+
+            var activeRules = _settings.GetBlacklistRules();
+            if (activeRules == null || activeRules.Count == 0)
+                return 0;
+
+            int deleted = 0, kept = 0;
+
+            try
+            {
+                var allDirs = _fileOps.EnumerateDirectoriesSafe(rootDir, allDirectories: true)
+                    .OrderByDescending(d => d.Length); // 从最深层次开始删，父目录才可能在子目录删完后变空
+
+                foreach (string dir in allDirs)
+                {
+                    if (!Directory.Exists(dir))
+                        continue; // 已被同批的上级删除牵连掉了
+
+                    if (!IsBlacklistedFile(dir, out string matchedPattern))
+                        continue;
+
+                    // 非空即保留：名字像垃圾不代表内容是垃圾，删不删由用户自己决定
+                    bool isEmpty;
+                    try
+                    {
+                        isEmpty = Directory.GetFileSystemEntries(dir).Length == 0;
+                    }
+                    catch
+                    {
+                        continue; // 目录刚好消失或暂时不可枚举，留给下一轮
+                    }
+
+                    if (!isEmpty)
+                    {
+                        kept++;
+                        continue;
+                    }
+
+                    if (_fileOps.TryDeleteEmptyDirectory(dir))
+                    {
+                        deleted++;
+                        _logger.Log($"[黑名单] 已删除空文件夹: {Path.GetFileName(dir)} (匹配模式: {matchedPattern})", ConsoleColor.Yellow);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Log($"[黑名单] 清理空文件夹失败: {ex.Message}", ConsoleColor.Yellow);
+            }
+
+            if (deleted + kept > 0)
+            {
+                _logger.Log(
+                    $"[黑名单] 空文件夹清理完成: 删除 {deleted} 个" +
+                    (kept > 0 ? $"，命中但有内容、已保留 {kept} 个" : string.Empty),
+                    kept > 0 ? ConsoleColor.Gray : ConsoleColor.Yellow);
+            }
+
+            return deleted;
+        }
+
+        /// <summary>
         /// 构建匹配器（供黑名单管理界面的规则校验/预览复用）
         /// </summary>
         public static Regex BuildMatcher(string pattern, bool isRegex)

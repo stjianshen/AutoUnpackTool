@@ -223,6 +223,11 @@ namespace AutoUnpackTool.Core.Services
                         potentialArchives.Add(file);
                     }
                 }
+
+                // 文件删完再按名字清空文件夹：上面的黑名单文件删掉后目录才可能变空，
+                // 而空目录会让「恰好一个子目录且无文件」的扁平化条件不成立（产物永远停在双层里）。
+                // 只删空目录是刻意的：拖入的是用户自己的素材树，目录名撞规则时不能替他删内容。
+                _blacklistService.DeleteBlacklistedEmptyDirectories(directoryPath);
                 
                 _logger.Log($"发现 {potentialArchives.Count} 个压缩文件，正在处理分卷合并...", ConsoleColor.Gray);
                 
