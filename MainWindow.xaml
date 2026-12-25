@@ -4,7 +4,7 @@
         xmlns:models="clr-namespace:AutoUnpackTool.Core.Models;assembly=AutoUnpackTool.Core"
         xmlns:services="clr-namespace:AutoUnpackTool.Services"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-        Title="自动觧压工具 V1.0" Height="650" Width="1100"
+        Title="自动解压工具 2.1.0" Height="650" Width="1100"
         AllowDrop="True"
         Drop="Window_Drop"
         DragOver="Window_DragOver"
@@ -24,7 +24,7 @@
         </Grid.RowDefinitions>
 
         <!-- 标题栏（内容延伸进标题栏，Mica 材质透出） -->
-        <ui:TitleBar Grid.Row="0" Title="自动觧压工具 V1.0" Height="36" Margin="0,0,0,6"
+        <ui:TitleBar Grid.Row="0" Title="自动解压工具 2.1.0" Height="36" Margin="0,0,0,6"
                      Icon="{ui:ImageIcon 'pack://application:,,,/AppIcon.png'}"/>
 
         <!-- 第一行：目录选择和模式选择 -->

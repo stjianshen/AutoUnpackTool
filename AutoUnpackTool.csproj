@@ -9,6 +9,13 @@
     <AssemblyName>AutoUnpackTool</AssemblyName>
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>
     <StartupObject>AutoUnpackTool.App</StartupObject>
+    <!-- 与 GitHub Release 的 tag / 资产文件名保持一致，可从 exe 文件属性核对 -->
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
+    <Product>AutoUnpackTool</Product>
+    <Description>自动测试压缩包密码并递归解压的 Windows 桌面工具</Description>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- 抑制 NU1510 警告，因为 System.Text.Encoding.CodePages 是必需的 -->
     <NoWarn>$(NoWarn);NU1510</NoWarn>
   </PropertyGroup>
